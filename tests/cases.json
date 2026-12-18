@@ -1,0 +1,64 @@
+{
+  "conformance_gui_browser_control_host_lifecycle": {
+    "env": {
+      "ZAN_RT_HARD": "1"
+    },
+    "flags": [
+      "--subsystem",
+      "console",
+      "-g",
+      "--check-leaks",
+      "--arc-guard",
+      "--strict-runtime"
+    ],
+    "out": "tests/gui/browser_control_host_lifecycle_test.out",
+    "src": "tests/gui/browser_control_host_lifecycle_test.zan"
+  },
+  "conformance_gui_browser_hosted_lifecycle": {
+    "env": {
+      "ZAN_RT_HARD": "1"
+    },
+    "flags": [
+      "--subsystem",
+      "console",
+      "-g",
+      "--check-leaks",
+      "--arc-guard",
+      "--strict-runtime"
+    ],
+    "out": "tests/gui/browser_hosted_lifecycle_test.out",
+    "src": "tests/gui/browser_hosted_lifecycle_test.zan"
+  },
+  "conformance_gui_browser_native_lifecycle": {
+    "env": {
+      "ZAN_RT_HARD": "1"
+    },
+    "flags": [
+      "--subsystem",
+      "console",
+      "-g",
+      "--check-leaks",
+      "--arc-guard",
+      "--strict-runtime"
+    ],
+    "out": "tests/gui/browser_native_lifecycle_test.out",
+    "src": "tests/gui/browser_native_lifecycle_test.zan"
+  },
+  "conformance_gui_browser_root_turn_work": {
+    "env": {
+      "ZAN_RT_HARD": "1"
+    },
+    "flags": [
+      "@root/tests/gui/models/BrowserWorkCounter.zan",
+      "@root/tests/gui/models/BrowserInputRegistration.zan",
+      "--subsystem",
+      "console",
+      "-g",
+      "--check-leaks",
+      "--arc-guard",
+      "--strict-runtime"
+    ],
+    "out": "tests/gui/browser_root_turn_work_test.out",
+    "src": "tests/gui/browser_root_turn_work_test.zan"
+  }
+}
