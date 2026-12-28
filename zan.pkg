@@ -1,10 +1,10 @@
 name = "Zan.Gui.Browser"
 namespace_root = "Zan.Gui.Browser"
-version = "1.0.0"
-description = "Shared browser view contract and host base (IBrowserView, BrowserBoxBase) for Zan.Gui browser engine packages"
+version = "2.0.0"
+description = "Shared browser view contract and host base (IBrowserView, BrowserBoxBase) for Zan.Gui v2 browser engine packages"
 author = "Zan Team"
 license = "LicenseRef-Zan-MIT-Custom"
 capabilities = ["Clipboard", "File", "Native"]
 
 [dependencies]
-Zan.Gui = { version = "^1.0.0", source = "github:joyspinch/zan-gui#main" }
+Zan.Gui = { version = "^2.0.0", source = "github:joyspinch/zan-gui#main" }

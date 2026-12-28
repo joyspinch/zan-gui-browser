@@ -2,10 +2,10 @@ using Zan.Gui;
 
 namespace Zan.Gui.Browser;
 
-// Engine-supplied process-pump and async-close adapter (e.g. CEF).
+// Engine-supplied process-pump and async-close adapter (e.g. CEF / Gecko).
 // Bound onto BrowserNativeLoop when an engine that needs a shared work turn attaches.
 public interface IBrowserWorkPump {
-    bool TryEnterRootTurn(App app, int turn);
+    bool TryEnterRootTurn(Window? win, int turn);
     void PumpWork();
     void CloseAsync(int handle, bool trackPending);
     int PendingCloseCount();
