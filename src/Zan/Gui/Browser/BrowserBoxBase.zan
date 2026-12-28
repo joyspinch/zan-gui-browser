@@ -79,7 +79,7 @@ public class BrowserBoxBase : NativeWindowHost {
 
     public void UpdateBrowser(App app) { this.UpdateWindow(this.ResolveApp(app)); }
 
-    protected override NativeWindowEntry AttachWindow(App app) {
+    protected override NativeWindowEntry? AttachWindow(App app) {
         IBrowserView v = this.BrowserView();
         return v != null ? v.AttachNative(app, this) : null;
     }
