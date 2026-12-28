@@ -2,7 +2,7 @@ using Zan.Gui;
 
 namespace Zan.Gui.Browser;
 
-// Zan.Gui v2 原生浏览器轮询条目基类。
+// Zan.Gui 原生浏览器轮询条目基类。
 public class BrowserNativeEntry {
     public weak BrowserNativeLoop? loop;
     public weak Window? hostWindow;

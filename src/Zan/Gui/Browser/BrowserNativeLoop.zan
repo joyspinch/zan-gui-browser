@@ -4,7 +4,7 @@ using Zan.Gui;
 
 namespace Zan.Gui.Browser;
 
-// Zan.Gui v2 浏览器原生工作循环协调器（支持共享泵驱动、异步关闭队列与轮询防重入）。
+// Zan.Gui 浏览器原生工作循环协调器（支持共享泵驱动、异步关闭队列与轮询防重入）。
 public class BrowserNativeLoop {
     public weak Window? host;
     private List<BrowserNativeEntry> entries = new List<BrowserNativeEntry>();

@@ -4,7 +4,7 @@ using Zan.Gui;
 
 namespace Zan.Gui.Browser;
 
-// 轻量强类型浏览器事件容器（Zan.Gui v2 统一事件模型）。
+// 轻量强类型浏览器事件容器（Zan.Gui 统一事件模型）。
 public class BrowserEvent {
     private List<Action> handlers = new List<Action>();
 
