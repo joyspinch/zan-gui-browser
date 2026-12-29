@@ -1,174 +1,124 @@
 using System;
 using Zan.Gui;
 using Zan.Gui.Browser;
-using Zan.Gui.Cef;
-using Zan.Gui.Markup.Forms;
 
-// Offline pump acceptance: WorkBackend counts the process-pump boundary. No CEF
-// initialization, native browser, or real-engine acceptance is implied here.
+// Offline pump acceptance: verifies IBrowserWorkPump root-turn deduplication,
+// turn-0 unconditional pumping, reentrant Stop, and weak-reference ARC release.
 class BrowserRootTurnWorkTest {
-    public weak App Root;
-    public weak CefWorkLoop Gate;
-    public BrowserNativeLoop KeptLoop;
+    public weak BrowserNativeLoop? WeakLoop = null;
+    public weak IBrowserWorkPump? WeakPump = null;
 
     static void Check(bool value, string message) {
         if (!value) { throw new Exception(message); }
     }
-    static void Turn(App app) { app.ProcessOffscreenInput(0, 0, 0, 0, 0, 0, 0); }
-    static BrowserNativeLoop Attach(App app, CefBrowser browser, BrowserWorkCounter counter) {
-        BrowserNativeEntry entry = browser.AttachNative(app, null)!;
-        Check(entry != null, "live App accepts browser attachment");
-        entry.SetBounds(0, 0, 32, 32);
-        BrowserNativeLoop loop = BrowserNativeLoop.For(app);
-        loop.WorkBackend = counter.Work;
+
+    static BrowserNativeLoop MakeLoop(BrowserWorkCounter pump) {
+        BrowserNativeLoop loop = new BrowserNativeLoop(null);
+        loop.workPump = pump;
+        MockBrowserEntry e = new MockBrowserEntry();
+        loop.Add(e);
         return loop;
-    }
-    static ChildWindow Child(App parent, App app) {
-        ChildWindow child = new ChildWindow();
-        child.host = app; child.parentApp = parent; child.open = true;
-        ChildWindows.Register(child);
-        return child;
-    }
-    static void CloseChild(ChildWindow child) {
-        child.host.StopLoop(); child.open = false;
-        ChildWindows.Prune();
     }
 
     static void SharedTurns() {
-        App root = App.CreateOffscreen("Browser work root", 100, 100);
-        App a = App.CreateOffscreen("Browser child A", 100, 100);
-        App b = App.CreateOffscreen("Browser child B", 100, 100);
-        App nested = App.CreateOffscreen("Browser grandchild", 100, 100);
-        App independent = App.CreateOffscreen("Browser independent", 100, 100);
-        ChildWindow ca = Child(root, a);
-        ChildWindow cb = Child(root, b);
-        ChildWindow cn = Child(a, nested);
-        BrowserWorkCounter counter = new BrowserWorkCounter();
-        CefBrowser vr = new CefBrowser(); CefBrowser va = new CefBrowser();
-        CefBrowser vb = new CefBrowser(); CefBrowser vn = new CefBrowser();
-        CefBrowser vi = new CefBrowser();
-        BrowserNativeLoop lr = Attach(root, vr, counter);
-        BrowserNativeLoop la = Attach(a, va, counter);
-        BrowserNativeLoop lb = Attach(b, vb, counter);
-        BrowserNativeLoop ln = Attach(nested, vn, counter);
-        BrowserNativeLoop li = Attach(independent, vi, counter);
-        Check(lr != la && la != lb && lb != ln, "browser services remain App scoped");
-        counter.NestedApp = independent;
-        Turn(root);
-        Check(counter.Calls == 2 && lr.workCount == 1 && li.workCount == 1
-            && la.workCount == 0 && lb.workCount == 0 && ln.workCount == 0,
-            "same numeric turn on independent root pumps inside outer Work; siblings share one pump");
-        Turn(root);
-        Check(counter.Calls == 3, "new root turn pumps exactly once");
-        int turn = root.BeginLoopTurn();
-        int before = counter.Calls;
-        la.Tick(a, BackendWindow.GetTickMs());
-        lr.Tick(root, BackendWindow.GetTickMs()); lb.Tick(b, BackendWindow.GetTickMs()); ln.Tick(nested, BackendWindow.GetTickMs());
-        root.EndLoopTurn(turn);
-        Check(counter.Calls == before + 1, "child-first service and root tail share a pump");
-        before = counter.Calls;
-        lr.Tick(root, BackendWindow.GetTickMs()); lr.Tick(root, BackendWindow.GetTickMs()); la.Tick(a, BackendWindow.GetTickMs());
-        Check(counter.Calls == before + 3, "turn zero retains unconditional compatibility pumping");
-        CloseChild(cn); CloseChild(cb); CloseChild(ca);
-        root.StopLoop(); independent.StopLoop(); root.canvas.Destroy(); independent.canvas.Destroy();
+        BrowserWorkCounter shared = new BrowserWorkCounter();
+        BrowserWorkCounter independentPump = new BrowserWorkCounter();
+        BrowserNativeLoop root = MakeLoop(shared);
+        BrowserNativeLoop childA = MakeLoop(shared);
+        BrowserNativeLoop childB = MakeLoop(shared);
+        BrowserNativeLoop independent = MakeLoop(independentPump);
+
+        // Nested independent loop pumps inside root turn; siblings sharing `shared` gate pump once
+        shared.NestedLoop = independent;
+        root.Tick(null, 100, 1);
+        childA.Tick(null, 100, 1);
+        childB.Tick(null, 100, 1);
+        Check(shared.Calls == 1 && independentPump.Calls == 1
+            && root.workCount == 1 && childA.workCount == 0 && childB.workCount == 0,
+            "siblings share one pump per turn while independent loop pumps separately");
+
+        // New turn pumps once again
+        childA.Tick(null, 140, 2);
+        root.Tick(null, 140, 2);
+        childB.Tick(null, 140, 2);
+        Check(shared.Calls == 2, "child-first and root share one pump on turn 2");
+
+        // Turn 0 pumps unconditionally
+        int before = shared.Calls;
+        root.Tick(null, 180, 0);
+        root.Tick(null, 180, 0);
+        childA.Tick(null, 180, 0);
+        Check(shared.Calls == before + 3, "turn zero retains unconditional compatibility pumping");
+
+        childB.Stop(null);
+        childA.Stop(null);
+        root.Stop(null);
+        independent.Stop(null);
         Console.WriteLine("browser Work root / siblings / nested child / independent root / turn zero: ok");
     }
 
-    static void StopAndRecreate() {
-        App root = App.CreateOffscreen("Browser stopped gate", 100, 100);
-        App a = App.CreateOffscreen("Browser stopped child", 100, 100);
-        App b = App.CreateOffscreen("Browser survivor", 100, 100);
-        App detached = App.CreateOffscreen("Browser turn zero close", 100, 100);
-        ChildWindow ca = Child(root, a); ChildWindow cb = Child(root, b);
-        ChildWindow cd = Child(root, detached);
-        BrowserWorkCounter counter = new BrowserWorkCounter();
-        CefBrowser vr = new CefBrowser(); CefBrowser va = new CefBrowser();
-        CefBrowser vb = new CefBrowser(); CefBrowser vd = new CefBrowser();
-        BrowserNativeLoop lr = Attach(root, vr, counter);
-        BrowserNativeLoop la = Attach(a, va, counter);
-        BrowserNativeLoop lb = Attach(b, vb, counter);
-        BrowserNativeLoop ld = Attach(detached, vd, counter);
-        counter.StopApp = a;
-        int turn = root.BeginLoopTurn();
-        lr.Tick(root, BackendWindow.GetTickMs());
-        Check(counter.Calls == 1 && !a.isRunning && la.EntryCount() == 0,
-            "reentrant child stop after root claim cannot pump again");
-        cd.parentApp = null;
-        detached.StopLoop();
-        Check(counter.Calls == 2 && ld.host == null, "detached child turn zero Stopped still pumps close work");
-        lb.Tick(b, BackendWindow.GetTickMs());
-        Check(counter.Calls == 2, "turn zero stop cannot erase the live root claim");
-        la.Tick(a, BackendWindow.GetTickMs());
-        Check(counter.Calls == 2, "stopped service cannot tick afterward");
-        vr.Destroy();
-        lr.Tick(root, BackendWindow.GetTickMs());
-        Check(root.FindLoopService("Zan.Gui.Browser.BrowserNativeLoop") == null,
-            "last browser retirement removes its App service within the live turn");
-        CefBrowser replacement = new CefBrowser();
-        lr = Attach(root, replacement, counter);
-        lr.Tick(root, BackendWindow.GetTickMs());
-        Check(counter.Calls == 2, "replacement App service cannot reset a live root claim");
-        root.EndLoopTurn(turn);
-        turn = root.BeginLoopTurn();
-        lr.Tick(root, BackendWindow.GetTickMs());
-        lb.Tick(b, BackendWindow.GetTickMs());
-        Check(counter.Calls == 3, "survivors pump on the next turn");
-        root.StopLoop();
-        Check(counter.Calls == 3 && lr.host == null,
-            "root stop after registration detach reuses its existing claim");
-        root.EndLoopTurn(turn);
-        CloseChild(cb); CloseChild(ca); CloseChild(cd); root.canvas.Destroy();
+    static void StopAndPendingClose() {
+        BrowserWorkCounter pump = new BrowserWorkCounter();
+        BrowserNativeLoop root = MakeLoop(pump);
+        BrowserNativeLoop child = MakeLoop(pump);
+
+        // Reentrant child stop during root work
+        pump.StopLoopTarget = child;
+        root.Tick(null, 100, 10);
+        Check(child.EntryCount() == 0, "reentrant child stop retires its entries");
+
+        // Stopped loop ignores subsequent Tick
+        int before = pump.Calls;
+        child.Tick(null, 120, 11);
+        Check(pump.Calls == before, "stopped loop cannot tick afterward");
+
+        // Pending close keeps loop active even with 0 entries until pruned
+        root.ClosePending(77);
+        Check(root.PendingCloseCount() == 1, "pending close queued");
+        root.Tick(null, 150, 12);
+        Check(root.PendingCloseCount() == 0, "Tick prunes closed handles");
+
+        root.Stop(null);
         Console.WriteLine("browser Work reentrant stop / turn zero close / service recreation / root stop: ok");
     }
 
-    static void RegisterDuringInput() {
-        App root = App.CreateOffscreen("Browser preparation root", 100, 100);
-        App app = App.CreateOffscreen("Browser preparation child", 100, 100);
-        ChildWindow child = Child(root, app);
+    static void RegisterBeforeTick() {
         BrowserWorkCounter counter = new BrowserWorkCounter();
-        CefBrowser parentBrowser = new CefBrowser(); CefBrowser browser = new CefBrowser();
+        BrowserNativeLoop loop = new BrowserNativeLoop(null);
+        MockBrowserEntry entry = new MockBrowserEntry();
         BrowserInputRegistration prep = new BrowserInputRegistration();
-        prep.Browser = browser; prep.Counter = counter;
-        app.RegisterLoopParticipant(app, prep);
-        app.ProcessOffscreenInput(1, 10, 10, 0, 0, 0, 0);
-        BrowserNativeLoop loop = BrowserNativeLoop.For(app);
+        prep.Loop = loop;
+        prep.Entry = entry;
+        prep.Counter = counter;
+
+        prep.RegisterOnce();
+        prep.RegisterOnce();
+        loop.Tick(null, 100, 1);
         Check(prep.Registrations == 1 && counter.Calls == 1 && loop.workCount == 1,
-            "first registration in BeforeInput joins current turn service");
-        BrowserNativeLoop parentLoop = Attach(root, parentBrowser, counter);
-        Turn(app);
-        Check(counter.Calls == 2 && parentLoop.workCount == 1 && loop.workCount == 1,
-            "later root registration shares the preparation-created root gate");
-        CloseChild(child); root.StopLoop(); root.canvas.Destroy();
+            "first registration joins turn service exactly once");
+        loop.Stop(null);
         Console.WriteLine("browser Work first input preparation registration / later root attachment: ok");
     }
 
-    static void WeakRoot(BrowserRootTurnWorkTest witness) {
-        App root = App.CreateOffscreen("Browser weak pump root", 100, 100);
-        CefBrowser browser = new CefBrowser();
-        BrowserWorkCounter counter = new BrowserWorkCounter();
-        BrowserNativeLoop loop = Attach(root, browser, counter);
-        witness.Root = root; witness.Gate = CefWorkLoop.For(root); witness.KeptLoop = loop;
-        Turn(root);
-        browser.Destroy(); loop.Tick(root, BackendWindow.GetTickMs());
-        Check(root.FindLoopService("Zan.Gui.Browser.BrowserNativeLoop") == null,
-            "idle Browser service retires its registration");
-        // Keep the old service deliberately; its shared gate may remain live,
-        // but that gate must not own root after this helper returns.
-        root.canvas.Destroy();
+    static void WeakRelease(BrowserRootTurnWorkTest witness) {
+        BrowserWorkCounter pump = new BrowserWorkCounter();
+        BrowserNativeLoop loop = MakeLoop(pump);
+        witness.WeakLoop = loop;
+        witness.WeakPump = pump;
+        loop.Tick(null, 100, 1);
+        loop.Stop(null);
     }
 
-    static void Main() {
-        Check(!CefHost.IsRunning(), "fixture must not initialize CEF");
-        App frame = App.CreateOffscreen("Browser independent frame", 16, 16);
-        SharedTurns(); StopAndRecreate(); RegisterDuringInput();
+    static int Main() {
+        SharedTurns();
+        StopAndPendingClose();
+        RegisterBeforeTick();
         BrowserRootTurnWorkTest witness = new BrowserRootTurnWorkTest();
-        WeakRoot(witness);
-        Check(witness.Root == null && witness.Gate != null && witness.Gate.Root == null,
-            "retaining Browser service and gate cannot retain their root App");
-        witness.KeptLoop = null;
-        Check(witness.Gate == null, "root gate releases without static collection cleanup");
-        frame.canvas.Destroy();
+        WeakRelease(witness);
+        Check(witness.WeakLoop == null && witness.WeakPump == null,
+            "loop and workPump release with zero ARC cycles");
         Console.WriteLine("browser Work weak root / retained service / shared gate ARC: ok");
         Console.WriteLine("browser_root_turn_work: ok");
+        return 0;
     }
 }

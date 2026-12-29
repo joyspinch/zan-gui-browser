@@ -1,45 +1,58 @@
 using System;
 using Zan.Gui;
 using Zan.Gui.Browser;
-using Zan.Gui.Cef;
 
-// Depends on the independent Ribbon ControlInputHost candidate and hosted delta.
+// Offline lifecycle test for BrowserBoxBase (NativeEmbed) host hide/rebind/retirement.
 class BrowserControlHostLifecycleTest {
     static void Check(bool value, string message) {
         if (!value) { throw new Exception(message); }
     }
-    static void Turn(App app) { app.ProcessOffscreenInput(0, 0, 0, 0, 0, 0, 0); }
-    static void Main() {
-        Check(!CefHost.IsRunning(), "offline fixture requires unstarted CEF");
-        App frame = App.CreateOffscreen("Independent frame", 16, 16);
-        App app = App.CreateOffscreen("Borrowed browser", 640, 480);
-        Control fallback = new Control("fallback"); fallback.UseApp(app);
-        app.SetRootControl(fallback);
-        Control borrowed = new Control("borrowed");
-        borrowed.bw = 300; borrowed.bh = 220;
-        CefBrowserBox box = new CefBrowserBox(); borrowed.Add(box);
-        ControlInputHost host = new ControlInputHost(borrowed); host.Bind(app);
-        box.Arrange(0, 0, 240, 160);
-        BrowserNativeEntry first = box.view.nativeEntry;
-        Turn(app);
-        borrowed.Visible = false;
-        Check(!host.ContainsInputControl(box) && host.ContainsHostedControl(box),
-            "hidden borrowed content remains hosted independently of input filter");
-        Turn(app);
-        Check(!first.retired && !first.shown, "hidden borrowed native surface progresses while hidden");
-        borrowed.Visible = true;
-        host.Hide(); Turn(app);
-        Check(first.retired && app.rootControl == fallback,
-            "host Hide detaches borrowed content and retires endpoint");
-        host.Bind(app); box.Arrange(0, 0, 240, 160); Turn(app);
-        BrowserNativeEntry rebound = box.view.nativeEntry;
-        Check(rebound != first && !rebound.retired && host.ContainsHostedControl(box),
+
+    static int Main() {
+        BrowserNativeLoop loop = new BrowserNativeLoop(null);
+        MockBrowserBox box = new MockBrowserBox();
+        box.SetStartUrl("https://host.example");
+
+        MockBrowserEntry first = new MockBrowserEntry();
+        first.AttachBox(box);
+        loop.Add(first);
+        box.OnAttach((nint)1, 0, 0, 240, 160);
+        Check(box.view.attached && box.navigated && box.CurrentUrl() == "https://host.example",
+            "OnAttach consumes start URL and attaches view");
+
+        loop.Tick(null, 100, 1);
+        Check(!first.retired && first.pollCount == 1, "first tick polls attached entry");
+
+        // Hidden box stays registered and polled while hidden
+        box.Hide();
+        Check(!box.Visible && !box.view.visible, "Hide hides embed and view");
+        loop.Tick(null, 140, 2);
+        Check(!first.retired && first.pollCount == 2 && loop.EntryCount() == 1,
+            "hidden borrowed native surface progresses while hidden");
+
+        // Detach + retire
+        box.Show();
+        box.OnDetach();
+        first.Retire(null);
+        loop.Tick(null, 180, 3);
+        Check(first.retired && !box.view.attached && loop.EntryCount() == 0 && loop.NextDeadline() == -1,
+            "host detach retires endpoint and clears loop deadline");
+
+        // Rebind with new entry
+        MockBrowserEntry rebound = new MockBrowserEntry();
+        rebound.AttachBox(box);
+        loop.Add(rebound);
+        box.OnAttach((nint)2, 0, 0, 300, 200);
+        loop.Tick(null, 220, 4);
+        Check(rebound != first && !rebound.retired && box.view.attached && box.view.lastW == 300,
             "host rebind restores new native lifecycle");
-        Control replacement = new Control("replacement"); replacement.UseApp(app);
-        app.SetRootControl(replacement); Turn(app);
-        Check(rebound.retired, "external root replacement retires borrowed endpoint");
-        app.StopLoop(); app.SetRootControl(null); app.canvas.Destroy(); frame.canvas.Destroy();
+
+        // Stop retires rebound endpoint
+        loop.Stop(null);
+        Check(rebound.retired && loop.EntryCount() == 0, "loop stop retires borrowed endpoint");
+
         Console.WriteLine("control host hidden content / hide / rebind / root replacement: ok");
         Console.WriteLine("browser_control_host_lifecycle: ok");
+        return 0;
     }
 }

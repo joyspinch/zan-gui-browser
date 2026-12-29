@@ -1,26 +1,105 @@
 using Zan.Gui;
 using Zan.Gui.Browser;
-using Zan.Gui.Cef;
 
-// First browser attachment happens during input preparation, before the turn's
-// participant count snapshot. This is not a paint-driven registration fixture.
-class BrowserInputRegistration : AppLoopParticipant, AppPreparationParticipant {
-    public weak CefBrowser Browser;
-    public BrowserWorkCounter Counter;
-    public int Registrations;
+// Mock IBrowserView + BrowserBoxBase + BrowserNativeEntry for offline lifecycle tests.
+class MockBrowserView : IBrowserView {
+    public string currentUrl = "";
+    public string currentTitle = "";
+    public bool visible = true;
+    public bool loading = false;
+    public bool attached = false;
+    public bool destroyed = false;
+    public int navCount = 0;
+    public int pollCount = 0;
+    public int lastW = 0;
+    public int lastH = 0;
+    public BrowserEvent navStart = new BrowserEvent();
+    public BrowserEvent navComplete = new BrowserEvent();
+    public BrowserEvent titleChanged = new BrowserEvent();
+    public BrowserEvent loadingChanged = new BrowserEvent();
 
-    public int NextDeadline() { return -1; }
-    public void Tick(App app, int now) { }
-    public void BeforePaint(App app, int frameSequence) { }
-    public void BeforeInput(App app, int kind) {
-        if (Registrations != 0) { return; }
-        CefBrowser browser = Browser;
-        if (browser == null) { return; }
-        BrowserNativeEntry entry = browser.AttachNative(app, null);
-        if (entry == null) { return; }
-        entry.SetBounds(0, 0, 32, 32);
-        BrowserNativeLoop loop = BrowserNativeLoop.For(app);
-        loop.WorkBackend = Counter.Work;
-        Registrations = Registrations + 1;
+    public void Navigate(string target) {
+        this.currentUrl = target;
+        this.navCount = this.navCount + 1;
+        this.loading = true;
+        this.loadingChanged.Raise();
+        this.navStart.Raise();
+        this.loading = false;
+        this.loadingChanged.Raise();
+        this.navComplete.Raise();
+    }
+    public void Back() { }
+    public void Forward() { }
+    public void Reload() { }
+    public void Stop() { this.loading = false; }
+    public bool CanGoBack() { return false; }
+    public bool CanGoForward() { return false; }
+    public bool IsLoading() { return this.loading; }
+    public int LastStatus() { return 200; }
+    public string CurrentUrl() { return this.currentUrl; }
+    public string CurrentTitle() { return this.currentTitle; }
+    public void Show() { this.visible = true; }
+    public void Hide() { this.visible = false; }
+    public void Destroy() { this.destroyed = true; this.attached = false; }
+    public void Dispose() { this.Destroy(); }
+    public BrowserEvent NavStartEvent() { return this.navStart; }
+    public BrowserEvent NavCompleteEvent() { return this.navComplete; }
+    public BrowserEvent TitleChangedEvent() { return this.titleChanged; }
+    public BrowserEvent LoadingChangedEvent() { return this.loadingChanged; }
+    public void OnAttach(nint parentHandle, int x, int y, int w, int h) {
+        this.attached = true;
+        this.lastW = w;
+        this.lastH = h;
+    }
+    public void OnResize(int x, int y, int w, int h) {
+        this.lastW = w;
+        this.lastH = h;
+    }
+    public void OnDetach() {
+        this.attached = false;
+    }
+    public bool Poll() {
+        this.pollCount = this.pollCount + 1;
+        return this.loading;
+    }
+}
+
+class MockBrowserBox : BrowserBoxBase {
+    public MockBrowserView view = new MockBrowserView();
+    public override IBrowserView? BrowserView() { return this.view; }
+}
+
+class MockBrowserEntry : BrowserNativeEntry {
+    public bool needsPump = true;
+    public bool busy = false;
+    public int pollCount = 0;
+
+    public override bool HasEndpoint() { return !this.retired; }
+    public override bool NeedsWorkPump() { return !this.retired && this.needsPump; }
+    public override bool PollEndpoint(Window? win) {
+        this.pollCount = this.pollCount + 1;
+        NativeEmbed? b = this.box;
+        if (b is BrowserBoxBase) {
+            ((BrowserBoxBase)b).Poll();
+        }
+        return this.busy;
+    }
+}
+
+class BrowserInputRegistration {
+    public BrowserNativeLoop? Loop = null;
+    public BrowserNativeEntry? Entry = null;
+    public BrowserWorkCounter? Counter = null;
+    public int Registrations = 0;
+
+    public void RegisterOnce() {
+        if (this.Registrations != 0) { return; }
+        BrowserNativeLoop? l = this.Loop;
+        BrowserNativeEntry? e = this.Entry;
+        if (l == null || e == null) { return; }
+        BrowserWorkCounter? c = this.Counter;
+        if (c != null) { l.WorkBackend = c.Work; }
+        l.Add(e);
+        this.Registrations = this.Registrations + 1;
     }
 }

@@ -1,18 +1,55 @@
+using System;
+using System.Collections.Generic;
 using Zan.Gui;
+using Zan.Gui.Browser;
 
-// Counts the injected process pump, never calls a CEF driver.
-class BrowserWorkCounter {
-    public int Calls;
-    public weak App NestedApp;
-    public weak App StopApp;
+// Offline mock work pump for BrowserNativeLoop turn-gating and async-close tests.
+class BrowserWorkCounter : IBrowserWorkPump {
+    public int Calls = 0;
+    public int LastTurn = -1;
+    public int ReleaseCount = 0;
+    public List<int> PendingCloses = new List<int>();
+    public BrowserNativeLoop? NestedLoop = null;
+    public BrowserNativeLoop? StopLoopTarget = null;
+
+    public bool TryEnterRootTurn(Window? win, int turn) {
+        if (turn != 0 && turn == this.LastTurn) { return false; }
+        this.LastTurn = turn;
+        return true;
+    }
+
+    public void PumpWork() {
+        this.Calls = this.Calls + 1;
+        BrowserNativeLoop? nested = this.NestedLoop;
+        this.NestedLoop = null;
+        if (nested != null) { nested.Tick(null, 100, 0); }
+        BrowserNativeLoop? closing = this.StopLoopTarget;
+        this.StopLoopTarget = null;
+        if (closing != null) { closing.Stop(null); }
+    }
 
     public void Work() {
-        Calls = Calls + 1;
-        App nested = NestedApp;
-        NestedApp = null;
-        if (nested != null) { nested.ProcessOffscreenInput(0, 0, 0, 0, 0, 0, 0); }
-        App closing = StopApp;
-        StopApp = null;
-        if (closing != null) { closing.StopLoop(); }
+        this.PumpWork();
+    }
+
+    public void CloseAsync(int handle, bool trackPending) {
+        if (handle != 0 && trackPending) {
+            this.PendingCloses.Add(handle);
+        }
+    }
+
+    public int PendingCloseCount() {
+        return this.PendingCloses.Count;
+    }
+
+    public void PruneClosed() {
+        if (this.PendingCloses.Count > 0) {
+            this.PendingCloses.Clear();
+        }
+    }
+
+    public void ReleaseLoop() {
+        this.ReleaseCount = this.ReleaseCount + 1;
+        this.PendingCloses.Clear();
     }
 }
