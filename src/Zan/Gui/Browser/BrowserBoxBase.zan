@@ -87,6 +87,14 @@ public class BrowserBoxBase : NativeEmbed {
         }
     }
 
+    public override void OnVisibilityChanged(bool visible) {
+        IBrowserView? v = this.BrowserView();
+        if (v != null) {
+            if (visible) { v.Show(); }
+            else { v.Hide(); }
+        }
+    }
+
     public override void OnDetach() {
         IBrowserView? v = this.BrowserView();
         if (v != null) {
