@@ -4,6 +4,8 @@
       "ZAN_RT_HARD": "1"
     },
     "flags": [
+      "@root/tests/gui/models/BrowserWorkCounter.zan",
+      "@root/tests/gui/models/BrowserInputRegistration.zan",
       "--subsystem",
       "console",
       "-g",
@@ -19,6 +21,8 @@
       "ZAN_RT_HARD": "1"
     },
     "flags": [
+      "@root/tests/gui/models/BrowserWorkCounter.zan",
+      "@root/tests/gui/models/BrowserInputRegistration.zan",
       "--subsystem",
       "console",
       "-g",
@@ -34,6 +38,8 @@
       "ZAN_RT_HARD": "1"
     },
     "flags": [
+      "@root/tests/gui/models/BrowserWorkCounter.zan",
+      "@root/tests/gui/models/BrowserInputRegistration.zan",
       "--subsystem",
       "console",
       "-g",
