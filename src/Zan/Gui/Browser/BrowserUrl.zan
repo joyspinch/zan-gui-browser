@@ -100,11 +100,11 @@ public class BrowserUrl {
         for (int i = 0; i < len; i = i + 1) {
             int c = s[i] & 255;
             if (c < 32 || c == 127) {
-                if (i > start) { sb.Append(s.Substring(start, i - start)); }
+                if (i > start) { sb.Append(new StringView((nint)s + (nint)start, i - start)); }
                 start = i + 1;
             }
         }
-        if (start < len) { sb.Append(s.Substring(start, len - start)); }
+        if (start < len) { sb.Append(new StringView((nint)s + (nint)start, len - start)); }
         return sb.ToString();
     }
 
@@ -119,11 +119,11 @@ public class BrowserUrl {
         int start = 0;
         for (int i = 0; i < len; i = i + 1) {
             if ((s[i] & 255) == 0) {
-                if (i > start) { sb.Append(s.Substring(start, i - start)); }
+                if (i > start) { sb.Append(new StringView((nint)s + (nint)start, i - start)); }
                 start = i + 1;
             }
         }
-        if (start < len) { sb.Append(s.Substring(start, len - start)); }
+        if (start < len) { sb.Append(new StringView((nint)s + (nint)start, len - start)); }
         return sb.ToString();
     }
 
@@ -148,7 +148,7 @@ public class BrowserUrl {
             if (c == 0 || c == 9 || c == 35 || c == 37 || c == 38 || c == 63 || c == 32
                 || c == 10 || c == 13) {
                 if (i > start) {
-                    sb.Append(s.Substring(start, i - start));
+                    sb.Append(new StringView((nint)s + (nint)start, i - start));
                 }
                 if (c == 0) { sb.Append("%00"); }
                 else if (c == 9) { sb.Append("%09"); }
@@ -163,7 +163,7 @@ public class BrowserUrl {
             }
         }
         if (start < len) {
-            sb.Append(s.Substring(start, len - start));
+            sb.Append(new StringView((nint)s + (nint)start, len - start));
         }
         return sb.ToString();
     }
